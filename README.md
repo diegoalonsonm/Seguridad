@@ -1,293 +1,167 @@
+<p align="right"><a href="#english">English</a> · <a href="#español">Español</a></p>
+
 # Seguridad API
 
-## Español
-
-### Introducción
-
-Esta API está diseñada para gestionar usuarios y autenticación utilizando JWT en .NET. Incluye endpoints para registrar usuarios, obtener usuarios, obtener perfiles de usuario, autenticarse y resetear contraseñas, con roles y protección de rutas.
-
----
-
-### Instalación y Configuración
-
-#### 1. Clona el repositorio:
-
-```bash
-git clone https://github.com/diegoalonsonm/Seguridad.git
-```
-
-#### 2. Configura la base de datos y la cadena de conexión:
-
-- Edita el archivo `appsettings.json` y añade la cadena de conexión bajo la clave `Seguridad`.
-
-#### 3. Configura los valores de JWT:
-
-- En la sección `Token` de `appsettings.json`, define:
-  - `Issuer`: Emisor del token.
-  - `Audience`: Audiencia válida.
-  - `key`: Clave secreta para firmar el token.
-  - `ExpiresIn`: Minutos de validez del token.
-
-#### 4. Ejecuta la API
-
-```bash
-dotnet run --project API
-```
-
-La API estará disponible usualmente en `https://localhost:5001` o el puerto configurado.
-
----
-
-### Métodos de la API
-
-#### 1. Registrar Usuario
-
-- **Ruta:** `POST /api/Usuario/RegistrarUsuario`
-- **Acceso:** Público (no requiere autenticación)
-- **Descripción:** Registra un nuevo usuario en el sistema.
-- **Cuerpo de la petición:**
-  ```json
-  {
-    "nombre": "usuario",
-    "passwordHash": "contraseña_hasheada",
-    "correo": "correo@dominio.com"
-  }
-  ```
-- **Respuesta:** Devuelve el GUID del usuario creado.
-
----
-
-#### 2. Obtener Usuario
-
-- **Ruta:** `POST /api/Usuario/ObtenerUsuario`
-- **Acceso:** Requiere autenticación y rol `2`
-- **Descripción:** Obtiene la información de un usuario existente.
-- **Cuerpo de la petición:**
-  ```json
-  {
-    "nombre": "usuario",
-    "correo": "correo@dominio.com"
-  }
-  ```
-- **Autenticación:** El encabezado debe incluir `Authorization: Bearer <token>`.
-- **Respuesta:** Devuelve la información del usuario.
-
----
-
-#### 3. Autenticación (Login)
-
-- **Ruta:** `POST /api/Autenticacion/login`
-- **Acceso:** Público
-- **Descripción:** Autentica al usuario y devuelve un token JWT.
-- **Cuerpo de la petición:**
-  ```json
-  {
-    "nombre": "usuario",
-    "correo": "correo@dominio.com",
-    "passwordHash": "contraseña_hasheada"
-  }
-  ```
-- **Respuesta:**
-  ```json
-  {
-    "accessToken": "<jwt_token>",
-    "validacionExitosa": true
-  }
-  ```
-
----
-
-#### 4. Resetear Contraseña
-
-- **Ruta:** `POST /api/Autenticacion/ResetearPassword`
-- **Acceso:** Público (no requiere autenticación)
-- **Descripción:** Permite resetear la contraseña de un usuario utilizando su correo electrónico.
-- **Cuerpo de la petición:**
-  ```json
-  {
-    "correo": "correo@dominio.com",
-    "nuevoPasswordHash": "nueva_contraseña_hasheada"
-  }
-  ```
-- **Respuesta:** `true` si el reseteo fue exitoso, `false` si falló (usuario no encontrado).
-
----
-
-#### 5. Obtener Perfiles por Usuario
-
-- **Método interno usado en autenticación**
-- **Descripción:** Retorna los perfiles (roles) que tiene el usuario.
-- **Parámetros:** Se utiliza el mismo modelo de usuario, con nombre y correo.
-
----
-
-### Ejemplo paso a paso
-
-1. **Registrar un Usuario**
-   - Realiza un `POST /api/Usuario/RegistrarUsuario` con el modelo indicado arriba.
-
-2. **Autenticar Usuario**
-   - Realiza un `POST /api/Autenticacion` con tu nombre, correo y contraseña hasheada.
-   - Recibe el `accessToken`.
-
-3. **Obtener Usuario**
-   - Realiza un `POST /api/Usuario/ObtenerUsuario` con el modelo del usuario.
-   - Incluye el token recibido en el encabezado de autorización.
-
-4. **Resetear Contraseña** (Opcional)
-   - Realiza un `POST /api/Autenticacion/ResetearPassword` con el correo y la nueva contraseña hasheada.
-   - No requiere autenticación previa.
-
----
-
-### Documentación Interactiva
-
-- Accede a `/swagger` en modo desarrollo para ver y probar los endpoints.
-
----
+<a id="english"></a>
 
 ## English
 
-### Introduction
+A .NET 8 REST API for **user registration and JWT authentication with roles**, backed by SQL Server through stored procedures. The solution follows a **layered architecture** where each layer depends only on interfaces defined in a shared abstractions project, and it ships with **two GitHub Actions pipelines** that deploy the API to **Azure App Service** and the database schema to **Azure SQL Database**.
 
-This API is designed for user management and authentication using JWT in .NET. It includes endpoints to register users, get users, get user profiles, authenticate, and reset passwords, with roles and route protection.
+> Note: this is a learning project from 2025. Passwords are stored and compared as the value the client sends in `passwordHash`, and the password-reset endpoint is public. It is not meant for production use.
 
----
+### Architecture
 
-### Installation and Setup
+```mermaid
+flowchart LR
+    C["Client"] -- "HTTPS + Bearer JWT" --> API["API<br/>controllers, JWT bearer,<br/>claims middleware, Swagger"]
+    API --> BW["BW<br/>business workflows"]
+    BW --> BC["BC<br/>credential check,<br/>JWT generation"]
+    BC --> DA["DA<br/>Dapper repositories"]
+    BW --> DA
+    DA -- "stored procedures" --> DB[("SQL Server /<br/>Azure SQL")]
+    ABS["Abstracciones<br/>interfaces, models, entities"]
+    API -.-> ABS
+    BW -.-> ABS
+    BC -.-> ABS
+    DA -.-> ABS
+```
 
-#### 1. Clone the repository:
+| Project | Responsibility |
+| --- | --- |
+| `API` | ASP.NET Core controllers, JWT bearer configuration, Swagger (development), composition root |
+| `BW` (Business Workflow) | Orchestrates user and authentication operations |
+| `BC` (Business Component) | Credential verification and JWT creation (HMAC-SHA256) with role claims |
+| `DA` (Data Access) | Dapper repositories that call SQL Server stored procedures |
+| `Abstracciones` | Interfaces and DTOs/entities shared by all layers |
+| `Helpers` | Object conversion and mapping helpers |
+| `BD` | SQL Server database project (tables and stored procedures), built as a DACPAC |
+
+Authorization comes from the `Autorizacion.*` NuGet packages, hosted on GitHub Packages, which provide the claims middleware (`app.AutorizacionClaims()`).
+
+### Endpoints
+
+| Method and route | Access | Description |
+| --- | --- | --- |
+| `POST /api/Usuario/RegistrarUsuario` | Public | Creates a user and assigns profile `2` (in `agregarUsuario`, inside a transaction). Returns the new user's GUID. |
+| `POST /api/Usuario/ObtenerUsuario` | JWT + role `2` | Returns a user's data by email |
+| `POST /api/Autenticacion/login` | Public | Verifies credentials and returns `{ accessToken, validacionExitosa }` |
+| `POST /api/Autenticacion/ResetearPassword` | Public | Resets the password for a given email |
+
+The JWT is signed with HMAC-SHA256 and carries the `usuario` and `correo` claims plus one `role` claim per profile. Issuer, audience, signing key and lifetime (minutes) are read from the `Token` section of configuration. Configuration is loaded from `appsettings.json`, **user secrets** and **environment variables**.
+
+### Database
+
+The `BD` project defines three tables, `Usuario`, `Perfil` and `UsuarioPerfil`, and four stored procedures, `agregarUsuario`, `ObtenerUsuario`, `ObtenerPerfilesPorUsuario` and `ResetearPassword`. `Usuario.correo` has a unique constraint.
+
+### CI/CD (GitHub Actions)
+
+| Workflow | Trigger | What it does |
+| --- | --- | --- |
+| [`deployApi.yml`](.github/workflows/deployApi.yml) | Push to `master` (except `BD/**`), or manual | Generates a `NuGet.config` with GitHub Packages credentials from a secret, restores and builds the projects, publishes the API, uploads it as an artifact, and deploys it to **Azure App Service** with a publish profile |
+| [`deployBD.yml`](.github/workflows/deployBD.yml) | Push to `master` touching `BD/**`, or manual | On Windows, builds the database project into a **DACPAC** with MSBuild and publishes it to **Azure SQL Database** with `BlockOnPossibleDataLoss=true` |
+
+Both workflows use the minimum `contents: read` permission and GitHub environments to separate build and deploy.
+
+### Run locally
+
+Requirements: .NET 8 SDK, SQL Server, and access to the GitHub Packages feed for the `Autorizacion.*` packages.
 
 ```bash
 git clone https://github.com/diegoalonsonm/Seguridad.git
-```
-
-#### 2. Configure the database and connection string:
-
-- Edit the `appsettings.json` file and add your connection string under the `Seguridad` key.
-
-#### 3. Configure JWT values:
-
-- In the `Token` section of `appsettings.json`, set:
-  - `Issuer`: Token issuer.
-  - `Audience`: Valid audience.
-  - `key`: Secret key to sign the token.
-  - `ExpiresIn`: Token validity in minutes.
-
-#### 4. Run the API
-
-```bash
+cd Seguridad
+# Set ConnectionStrings:Seguridad and Token:key with user secrets (never commit real values)
+dotnet user-secrets set "ConnectionStrings:Seguridad" "<connection string>" --project API
+dotnet user-secrets set "Token:key" "<signing key of at least 32 characters>" --project API
+dotnet build Seguridad.sln
 dotnet run --project API
 ```
 
-The API will usually be available at `https://localhost:5001` or the configured port.
+Swagger UI is available at `/swagger` in development.
+
+### License
+
+<!-- TODO(Diego): no LICENSE file in the repo. Add one or remove this section. -->
 
 ---
 
-### API Methods
+<a id="español"></a>
 
-#### 1. Register User
+## Español
 
-- **Route:** `POST /api/Usuario/RegistrarUsuario`
-- **Access:** Public (no authentication required)
-- **Description:** Registers a new user in the system.
-- **Request body:**
-  ```json
-  {
-    "nombre": "user",
-    "passwordHash": "hashed_password",
-    "correo": "email@domain.com"
-  }
-  ```
-- **Response:** Returns the GUID of the created user.
+API REST en .NET 8 para **registro de usuarios y autenticación con JWT y roles**, sobre SQL Server mediante procedimientos almacenados. La solución usa una **arquitectura por capas** en la que cada capa depende solo de interfaces definidas en un proyecto compartido de abstracciones, e incluye **dos pipelines de GitHub Actions** que despliegan la API en **Azure App Service** y el esquema de base de datos en **Azure SQL Database**.
 
----
+> Nota: es un proyecto de aprendizaje de 2025. Las contraseñas se guardan y comparan tal como las envía el cliente en `passwordHash`, y el endpoint de reseteo de contraseña es público. No está pensado para producción.
 
-#### 2. Get User
+### Arquitectura
 
-- **Route:** `POST /api/Usuario/ObtenerUsuario`
-- **Access:** Requires authentication and role `2`
-- **Description:** Gets information about an existing user.
-- **Request body:**
-  ```json
-  {
-    "nombre": "user",
-    "correo": "email@domain.com"
-  }
-  ```
-- **Authentication:** The header must include `Authorization: Bearer <token>`.
-- **Response:** Returns user information.
+```mermaid
+flowchart LR
+    C["Cliente"] -- "HTTPS + Bearer JWT" --> API["API<br/>controllers, JWT bearer,<br/>middleware de claims, Swagger"]
+    API --> BW["BW<br/>flujos de negocio"]
+    BW --> BC["BC<br/>verificación de credenciales,<br/>generación de JWT"]
+    BC --> DA["DA<br/>repositorios Dapper"]
+    BW --> DA
+    DA -- "procedimientos almacenados" --> DB[("SQL Server /<br/>Azure SQL")]
+    ABS["Abstracciones<br/>interfaces, modelos, entidades"]
+    API -.-> ABS
+    BW -.-> ABS
+    BC -.-> ABS
+    DA -.-> ABS
+```
 
----
+| Proyecto | Responsabilidad |
+| --- | --- |
+| `API` | Controllers de ASP.NET Core, configuración de JWT bearer, Swagger (desarrollo), composición de dependencias |
+| `BW` (Business Workflow) | Orquesta las operaciones de usuarios y autenticación |
+| `BC` (Business Component) | Verificación de credenciales y creación del JWT (HMAC-SHA256) con claims de rol |
+| `DA` (Data Access) | Repositorios Dapper que llaman procedimientos almacenados de SQL Server |
+| `Abstracciones` | Interfaces y DTOs/entidades compartidos por todas las capas |
+| `Helpers` | Utilidades de conversión y mapeo de objetos |
+| `BD` | Proyecto de base de datos SQL Server (tablas y procedimientos), compilado como DACPAC |
 
-#### 3. Authentication (Login)
+La autorización viene de los paquetes NuGet `Autorizacion.*`, alojados en GitHub Packages, que aportan el middleware de claims (`app.AutorizacionClaims()`).
 
-- **Route:** `POST /api/Autenticacion/login`
-- **Access:** Public
-- **Description:** Authenticates the user and returns a JWT token.
-- **Request body:**
-  ```json
-  {
-    "nombre": "user",
-    "correo": "email@domain.com",
-    "passwordHash": "hashed_password"
-  }
-  ```
-- **Response:**
-  ```json
-  {
-    "accessToken": "<jwt_token>",
-    "validacionExitosa": true
-  }
-  ```
+### Endpoints
 
----
+| Método y ruta | Acceso | Descripción |
+| --- | --- | --- |
+| `POST /api/Usuario/RegistrarUsuario` | Público | Crea un usuario y le asigna el perfil `2` (en `agregarUsuario`, dentro de una transacción). Devuelve el GUID del usuario creado. |
+| `POST /api/Usuario/ObtenerUsuario` | JWT + rol `2` | Devuelve los datos de un usuario por correo |
+| `POST /api/Autenticacion/login` | Público | Verifica credenciales y devuelve `{ accessToken, validacionExitosa }` |
+| `POST /api/Autenticacion/ResetearPassword` | Público | Resetea la contraseña de un correo dado |
 
-#### 4. Reset Password
+El JWT se firma con HMAC-SHA256 y lleva los claims `usuario` y `correo`, más un claim `role` por cada perfil. El issuer, el audience, la clave de firma y la vigencia (en minutos) se leen de la sección `Token` de la configuración. La configuración se carga desde `appsettings.json`, **user secrets** y **variables de entorno**.
 
-- **Route:** `POST /api/Autenticacion/ResetearPassword`
-- **Access:** Public (no authentication required)
-- **Description:** Allows resetting a user's password using their email address.
-- **Request body:**
-  ```json
-  {
-    "correo": "email@domain.com",
-    "nuevoPasswordHash": "new_hashed_password"
-  }
-  ```
-- **Response:** `true` if reset was successful, `false` if failed (user not found).
+### Base de datos
 
----
+El proyecto `BD` define tres tablas, `Usuario`, `Perfil` y `UsuarioPerfil`, y cuatro procedimientos almacenados, `agregarUsuario`, `ObtenerUsuario`, `ObtenerPerfilesPorUsuario` y `ResetearPassword`. `Usuario.correo` tiene una restricción de unicidad.
 
-#### 5. Get Profiles by User
+### CI/CD (GitHub Actions)
 
-- **Internal method used in authentication**
-- **Description:** Returns the profiles (roles) the user has.
-- **Parameters:** Uses the same user model, with name and email.
+| Workflow | Disparador | Qué hace |
+| --- | --- | --- |
+| [`deployApi.yml`](.github/workflows/deployApi.yml) | Push a `master` (excepto `BD/**`), o manual | Genera un `NuGet.config` con credenciales de GitHub Packages desde un secreto, restaura y compila los proyectos, publica la API, la sube como artefacto y la despliega en **Azure App Service** con un publish profile |
+| [`deployBD.yml`](.github/workflows/deployBD.yml) | Push a `master` que toque `BD/**`, o manual | En Windows, compila el proyecto de base de datos a un **DACPAC** con MSBuild y lo publica en **Azure SQL Database** con `BlockOnPossibleDataLoss=true` |
 
----
+Ambos workflows usan el permiso mínimo `contents: read` y environments de GitHub para separar build y deploy.
 
-### Step-by-step Example
+### Ejecutar en local
 
-1. **Register a User**
-   - Make a `POST /api/Usuario/RegistrarUsuario` request with the model shown above.
+Requisitos: .NET 8 SDK, SQL Server y acceso al feed de GitHub Packages para los paquetes `Autorizacion.*`.
 
-2. **Authenticate User**
-   - Make a `POST /api/Autenticacion` request with your name, email, and hashed password.
-   - Receive the `accessToken`.
+```bash
+git clone https://github.com/diegoalonsonm/Seguridad.git
+cd Seguridad
+# Define ConnectionStrings:Seguridad y Token:key con user secrets (nunca subas valores reales)
+dotnet user-secrets set "ConnectionStrings:Seguridad" "<cadena de conexión>" --project API
+dotnet user-secrets set "Token:key" "<clave de firma de al menos 32 caracteres>" --project API
+dotnet build Seguridad.sln
+dotnet run --project API
+```
 
-3. **Get User**
-   - Make a `POST /api/Usuario/ObtenerUsuario` request with the user model.
-   - Include the received token in the authorization header.
+Swagger UI está disponible en `/swagger` en desarrollo.
 
-4. **Reset Password** (Optional)
-   - Make a `POST /api/Autenticacion/ResetearPassword` request with the email and new hashed password.
-   - No prior authentication required.
+### Licencia
 
----
-
-### Interactive Documentation
-
-- Access `/swagger` in development mode to view and test the endpoints.
-
----
+<!-- TODO(Diego): no hay archivo LICENSE en el repo. Agrega uno o quita esta sección. -->
